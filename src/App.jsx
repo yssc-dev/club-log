@@ -15,6 +15,7 @@ import { validateTeams } from './utils/cup/cupEntity';
 import { courtCountFor, buildCupDaySchedule } from './utils/cup/cupSchedule';
 import { selectFinalizeWrites } from './utils/cup/finalizeWrites';
 import { gameDateFromId } from './utils/gameDate';
+import { sessionRankComparator } from './utils/rankComparators';
 import { fetchSheetData, fetchAttendanceData, fetchCupAttendanceData } from './services/sheetService';
 import AppSync from './services/appSync';
 import SheetCache from './services/sheetCache';
@@ -1806,7 +1807,8 @@ export default function App({ authUser, teamContext, isNewGame, gameMode, gamePa
     // 크로바/고구마는 세션 규칙 스냅샷 기준(컵은 꺼져 있다) — 🍀/🍠 열은 켜진 세션에서만 그린다(2026-10-02).
     const _showSummaryBonus = courtCount === 2 && matchMode !== "push" && (state.settingsSnapshot?.useCrovaGoguma ?? gameSettings.useCrovaGoguma ?? false);
     const standings = finalStandings;
-    const playerRows = attendees.map(p => ({ name: p, team: getPlayerTeamName(p), ...calcPlayerPoints(p) })).sort((a, b) => b.total - a.total);
+    // 하루 포인트순: 총점 → 자책 많은 쪽 → 고구마 감점 많은 쪽 → 골 → 어시 → 클린 → 이름 (대시보드 시트 「포인트순」과 같은 동점 규칙)
+    const playerRows = attendees.map(p => ({ name: p, team: getPlayerTeamName(p), ...calcPlayerPoints(p) })).sort(sessionRankComparator);
     const gameDate = gameDateFromId(gameId);
 
     return (

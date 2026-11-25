@@ -6,6 +6,7 @@ import AuthUtil from '../../services/authUtil';
 import { getSettings, getEffectiveSettings, loadSettingsFromFirebase } from '../../config/settings';
 import { buildAttendanceData, buildAttendanceView } from '../../utils/dashboardAttendance';
 import { buildPrevRankMap, dashboardRankComparator, latestPointDelta } from '../../utils/prevRanking';
+import { dashboardColumnComparator } from '../../utils/rankComparators';
 import { pendingGameProgressLabel } from '../../utils/pendingGameLabel';
 import { useTheme } from '../../hooks/useTheme';
 import Modal from '../common/Modal';
@@ -612,18 +613,11 @@ export default function TeamDashboard({ authUser, teamName, teamEntries, onStart
     return map;
   }, [members]);
 
-  const sortedMembers = [...members].sort((a, b) => {
-    if (statSort === "name") return a.name.localeCompare(b.name, "ko");
-    if (statSort === "point") {
-      // 포인트순은 대시보드 정렬과 동일
-      return (pointRankMap[a.name] || 999) - (pointRankMap[b.name] || 999);
-    }
-    const primary = (b[statSort] || 0) - (a[statSort] || 0);
-    if (primary !== 0) return primary;
-    if (statSort !== "goals") { const d = (b.goals || 0) - (a.goals || 0); if (d !== 0) return d; }
-    if (statSort !== "assists") { const d = (b.assists || 0) - (a.assists || 0); if (d !== 0) return d; }
-    return a.name.localeCompare(b.name, "ko");
-  });
+  // 열 머리 정렬 규칙은 utils/rankComparators 단일 소스(시트 정렬 옵션 대응, 축구는 기존 규칙).
+  // 포인트순은 pointRankMap(= 대시보드 순위 번호)을 그대로 따라 표의 # 과 행 순서가 어긋나지 않게 한다.
+  const sortedMembers = [...members].sort(statSort === "point"
+    ? (a, b) => (pointRankMap[a.name] || 999) - (pointRankMap[b.name] || 999)
+    : dashboardColumnComparator(statSort, { isSoccer }));
 
   const rankBadge = (rank) => {
     const first = rank === 1;

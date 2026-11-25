@@ -47,3 +47,34 @@ describe('PlayerStatsModal 자책 표시', () => {
     expect(rowCells('이강국')[3].textContent).toBe('-1');
   });
 });
+
+// 2026-11-25: 기본(합계) 정렬은 경기마감 최종 집계와 같은 하루 포인트순 — 동점은 자책·고구마 감점 많은 쪽이 위.
+describe('PlayerStatsModal 정렬', () => {
+  const stats = {
+    깨끗: { goals: 2, assists: 0, owngoals: 0, goguma: 0 },
+    탄고구마: { goals: 4, assists: 0, owngoals: 0, goguma: -2 },
+    자책: { goals: 4, assists: 0, owngoals: 1, goguma: 0 },
+    없음: { goals: 0, assists: 0, owngoals: 0, goguma: 0 },
+  };
+  const calcTie = (p) => {
+    const st = { cleanSheets: 0, keeperGames: 0, conceded: 0, crova: 0, ...stats[p] };
+    return { ...st, total: st.goals + st.assists + st.owngoals * -2 + st.cleanSheets + st.goguma };
+  };
+  const order = () => [...container.querySelectorAll('tbody tr')].map(tr => tr.querySelector('td').textContent);
+
+  it('합계 동점(2점 셋)은 자책 → 고구마 감점 많은 쪽이 위', async () => {
+    await act(async () => { root = createRoot(container); root.render(createElement(ThemeProvider, null, createElement(PlayerStatsModal, {
+      attendees: ['깨끗', '없음', '탄고구마', '자책'], showBonus: true, onClose: vi.fn(), styles, calcPlayerPoints: calcTie, ownGoalPoint: -2,
+    }))); });
+    expect(order()).toEqual(['자책', '탄고구마', '깨끗', '없음']);
+  });
+
+  it('🍠 열을 누르면 고구마 감점이 많은 사람이 위 (0인 사람이 위로 오던 버그)', async () => {
+    await act(async () => { root = createRoot(container); root.render(createElement(ThemeProvider, null, createElement(PlayerStatsModal, {
+      attendees: ['깨끗', '없음', '탄고구마', '자책'], showBonus: true, onClose: vi.fn(), styles, calcPlayerPoints: calcTie, ownGoalPoint: -2,
+    }))); });
+    const th = [...container.querySelectorAll('th')].find(el => el.textContent.startsWith('🍠'));
+    await act(async () => { th.click(); });
+    expect(order()[0]).toBe('탄고구마');
+  });
+});

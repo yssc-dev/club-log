@@ -5,6 +5,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { TEAM_COLORS } from '../../config/constants';
 import { calcMatchScore } from '../../utils/scoring';
 import { mergeArchivePlayerRows } from '../../utils/archivePlayerRows';
+import { sessionRankComparator } from '../../utils/rankComparators';
 import { isCupSession } from '../../utils/cup/cupSession';
 import SheetCache from '../../services/sheetCache';
 import { getEffectiveSettings } from '../../config/settings';
@@ -55,13 +56,7 @@ function calcPlayerStats(allEvents, completedMatches, attendees, teams, teamName
     const goguma = useCrovaGoguma && pt === lastTeam ? (gogumaPoint || -1) : 0;
     const total = (st.goals || 0) + (st.assists || 0) + (st.owngoals || 0) * ownGoalPoint + (st.cleanSheets || 0) + crova + goguma;
     return { name: p, team: pt, ...st, crova, goguma, total };
-  }).sort((a, b) => {
-    const d = b.total - a.total;
-    if (d !== 0) return d;
-    const gd = b.goals - a.goals;
-    if (gd !== 0) return gd;
-    return b.assists - a.assists;
-  });
+  }).sort(sessionRankComparator);
 }
 
 function formatDate(dateStr) {

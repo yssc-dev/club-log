@@ -8,22 +8,10 @@
 // 실점만큼 깎여 유령 ▲가 붙던 사고(8/18 선효림 ▲5)의 클라이언트 방어선.
 // 근본 수정은 Code.js _playerLogColMap 폴백(-1)이며, 이 가드는 서버 미배포 구간을 덮는다.
 
-// 대시보드 포인트 정렬과 동일한 비교자 — pointRankMap/이전 순위 재구성이 공유한다.
-//
-// 역주행·고구마는 대시보드 시트에 '개수'가 아니라 이미 '감점 포인트(음수)'로
-// 저장된다(역주행 1개 = -2). 실측: 마스터FC 78명 전원 역주행 -8~0, 고구마 -9~0,
-// 양수 0건. 따라서 감점이 적은(= 0에 가까운, 값이 큰) 쪽이 상위여야 하므로
-// 내림차순이다. 오름차순이면 자책이 많은 쪽이 동점 대결에서 이긴다
-// (110 동점에서 박재운 자책2가 조재상 자책1보다 위로 오던 버그).
-// 축구 대시보드의 자책골 열은 전 선수 0이라(하버FC 49명 실측) 영향 없다.
-export function dashboardRankComparator(a, b) {
-  if (b.point !== a.point) return b.point - a.point;
-  if (a.ownGoals !== b.ownGoals) return b.ownGoals - a.ownGoals;
-  if (a.goguma !== b.goguma) return b.goguma - a.goguma;
-  if (b.goals !== a.goals) return b.goals - a.goals;
-  if (b.assists !== a.assists) return b.assists - a.assists;
-  return b.cleanSheets - a.cleanSheets;
-}
+// 대시보드 포인트 정렬 비교자 — 규칙과 근거는 utils/rankComparators.js 단일 소스.
+// pointRankMap/이전 순위 재구성/포인트 TOP 5 가 같은 비교자를 쓴다. 기존 import 경로 유지용 재노출.
+import { dashboardRankComparator } from './rankComparators';
+export { dashboardRankComparator };
 
 // 직전 경기 포인트 증분 — 대시보드의 ↑/HOT·COLD 배지가 쓰는 단일 소스.
 //

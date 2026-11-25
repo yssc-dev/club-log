@@ -12,6 +12,8 @@
 // 규칙이 또 바뀌어도 이 화면이 따로 틀어질 일이 없다. 그 날짜 행이 없으면
 // (컵 세션·레거시·시트 조회 실패) 기존 재계산 결과를 그대로 쓴다.
 
+import { sessionRankComparator } from './rankComparators';
+
 /** 날짜 비슷한 값을 로컬 기준 'YYYY-MM-DD' 로. UTC 파싱으로 하루 밀리는 것을 막는다. */
 export function ymdOf(v) {
   if (v == null) return "";
@@ -37,7 +39,7 @@ const num = (v) => Number(v) || 0;
  * @param {Array|null} logRows - 로그_선수경기 전체 행(SheetCache playerGameLog)
  * @param {*} gameDate - 그 세션의 경기일
  * @param {{ownGoalPoint:number, foulPoint?:number}} es - 세션 규칙 스냅샷
- * @returns {Array} 총점 내림차순 정렬된 선수별 행
+ * @returns {Array} 하루 포인트순(sessionRankComparator: 총점 → 자책·고구마 감점 많은 쪽 → 골 → 어시 → 클린 → 이름)으로 정렬된 선수별 행
  */
 export function mergeArchivePlayerRows(fallbackRows, logRows, gameDate, es) {
   const base = fallbackRows || [];
@@ -73,5 +75,5 @@ export function mergeArchivePlayerRows(fallbackRows, logRows, gameDate, es) {
   }
   for (const [name, row] of byName) if (!seen.has(name)) out.push(row);
 
-  return out.sort((a, b) => (b.total - a.total) || (b.goals - a.goals) || (b.assists - a.assists));
+  return out.sort(sessionRankComparator);
 }

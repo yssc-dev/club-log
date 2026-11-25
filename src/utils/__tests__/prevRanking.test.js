@@ -68,22 +68,22 @@ describe('dashboardRankComparator', () => {
     expect(top).toEqual(['정보영', '조승훈', '신관수', '노필선']);
   });
 
-  // 회귀: 역주행/고구마는 시트에 '감점 포인트(음수)'로 저장되는데 오름차순으로
-  // 비교해 자책이 많은 쪽이 동점 대결에서 이겼다(110 동점 박재운 자책2 > 조재상 자책1).
-  it('포인트 동점에서 역주행 감점이 적은 쪽이 위로 온다', () => {
+  // 2026-11-25 유저 결정: 동점은 시트 「포인트순」과 같게 감점이 '많은' 쪽이 위.
+  // (2026-09-04 에 '적은 쪽 위'로 뒤집었던 것을 되돌림 — 규칙 상세는 rankComparators.test.js)
+  it('포인트 동점에서 역주행 감점이 많은 쪽이 위로 온다', () => {
     const rows = [
-      { name: '박재운', point: 110, ownGoals: -4, goguma: -4, goals: 56, assists: 32, cleanSheets: 24 },
       { name: '조재상', point: 110, ownGoals: -2, goguma: -7, goals: 44, assists: 52, cleanSheets: 15 },
+      { name: '박재운', point: 110, ownGoals: -4, goguma: -4, goals: 56, assists: 32, cleanSheets: 24 },
     ];
-    expect([...rows].sort(dashboardRankComparator)[0].name).toBe('조재상');
+    expect([...rows].sort(dashboardRankComparator)[0].name).toBe('박재운');
   });
 
-  it('역주행이 같으면 고구마 감점이 적은 쪽이 위로 온다', () => {
+  it('역주행이 같으면 고구마 감점이 많은 쪽이 위로 온다', () => {
     const rows = [
-      { name: '많이먹음', point: 50, ownGoals: -2, goguma: -9, goals: 20, assists: 20, cleanSheets: 5 },
       { name: '적게먹음', point: 50, ownGoals: -2, goguma: -1, goals: 20, assists: 20, cleanSheets: 5 },
+      { name: '많이먹음', point: 50, ownGoals: -2, goguma: -9, goals: 20, assists: 20, cleanSheets: 5 },
     ];
-    expect([...rows].sort(dashboardRankComparator)[0].name).toBe('적게먹음');
+    expect([...rows].sort(dashboardRankComparator)[0].name).toBe('많이먹음');
   });
 });
 

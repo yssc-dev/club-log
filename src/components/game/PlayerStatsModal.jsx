@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTheme } from '../../hooks/useTheme';
 import Modal from '../common/Modal';
+import { sessionColumnComparator } from '../../utils/rankComparators';
 
 // ownGoalPoint: 세션 규칙 스냅샷의 자책 점수(컵·표준 -1, 마스터FC 정규 -2). 합계와 같은 값으로 표시해야 한다.
 export default function PlayerStatsModal({ attendees, calcPlayerPoints, showBonus, onClose, styles: s, ownGoalPoint = -1 }) {
@@ -14,14 +15,8 @@ export default function PlayerStatsModal({ attendees, calcPlayerPoints, showBonu
     return { name: p, ...pts };
   });
 
-  const sorted = [...rows].sort((a, b) => {
-    if (sortKey === "name") return a.name.localeCompare(b.name, "ko");
-    const diff = (b[sortKey] || 0) - (a[sortKey] || 0);
-    if (diff !== 0) return diff;
-    const goalDiff = (b.goals || 0) - (a.goals || 0);
-    if (goalDiff !== 0) return goalDiff;
-    return (b.assists || 0) - (a.assists || 0);
-  });
+  // 합계(기본)는 최종 집계와 같은 하루 포인트순, 다른 열은 그 값 많은 순(🍠는 감점 많은 순) → 하루 포인트순.
+  const sorted = [...rows].sort(sessionColumnComparator(sortKey));
 
   return (
     <Modal onClose={onClose} title="오늘의 선수기록" maxWidth={500}>

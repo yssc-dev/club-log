@@ -65,6 +65,18 @@ describe('mergeArchivePlayerRows', () => {
     expect(out.map(r => r.name)).toEqual(['B', 'C', 'A']);
   });
 
+  it('총점 동점은 자책 많은 쪽 → 고구마 감점 많은 쪽 → … → 이름 (대시보드 「포인트순」과 같은 규칙)', () => {
+    // 셋 다 총점 2: 자책(골4·자책1 = 4-2), 탄고구마(골4·고구마-2), 깨끗(골2)
+    const rows = [
+      log('깨끗', { goals: 2, crova: 0 }),
+      log('탄고구마', { goals: 4, goguma: -2, crova: 0 }),
+      log('자책', { goals: 4, owngoals: 1, crova: 0 }),
+    ];
+    const out = mergeArchivePlayerRows([], rows, '2026-11-05', ES);
+    expect(out.map(r => r.total)).toEqual([2, 2, 2]);
+    expect(out.map(r => r.name)).toEqual(['자책', '탄고구마', '깨끗']);
+  });
+
   it('경기일이 Date 객체나 ISO 문자열이어도 같은 날로 맞춘다', () => {
     const rows = [log('우창호')];
     for (const d of [new Date(2026, 10, 5), '2026-11-05T09:00:00+09:00', '2026-11-05']) {
