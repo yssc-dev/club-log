@@ -12,12 +12,12 @@ export default function PushMatchView({
   liveMercs, onAddLiveMerc, onRemoveLiveMerc,
   onEditPastGk, onEditPastMercAdd, onEditPastMercRemove,
   absentees, onToggleAbsent,
-  pushState, styles: s,
+  pushState, onSetPushMatch, styles: s,
 }) {
   const { C } = useTheme();
-  const [currentMatch, setCurrentMatch] = useState(
-    pushState?.suggestedMatch || { home: 0, away: 1 }
-  );
+  // 라이브 경기 대진은 pushState.suggestedMatch 하나만 본다(추천 or 「대진변경」으로 고친 값).
+  // 로컬 state 로 들고 있으면 재마운트·다른 기기에서 추천 대진으로 돌아간다(2026-11-26 15경기).
+  const currentMatch = pushState?.suggestedMatch || { home: 0, away: 1 };
   const [editingMatch, setEditingMatch] = useState(false);
   // 대진변경 편집 상태: 연승팀(streak) + 도전팀(challenger)
   const [editStreak, setEditStreak] = useState(null);
@@ -33,19 +33,6 @@ export default function PushMatchView({
     setLastMatchCount(completedMatches.length);
     setViewingIdx(completedMatches.length); // 새 경기 확정 시 라이브로 이동
     setEditingPast(false);
-    if (pushState?.suggestedMatch) {
-      setCurrentMatch(pushState.suggestedMatch);
-    }
-  }
-
-  // 경기 수 변화 없이 suggestedMatch만 원격에서 바뀐 경우(예: 다른 탭의 과거 점수 수정으로
-  // 재계산) — 위 가드가 못 잡으므로 별도 추적. 양 탭이 같은 대진을 보게 수렴시킨다.
-  // 새 원격 추천은 수동 대진변경보다 우선(수렴 우선 정책). 단 대진 편집 중에는 건드리지 않음.
-  const [lastSuggested, setLastSuggested] = useState(pushState?.suggestedMatch ?? null);
-  const sm = pushState?.suggestedMatch;
-  if (sm && !editingMatch && (sm.home !== lastSuggested?.home || sm.away !== lastSuggested?.away)) {
-    setLastSuggested(sm);
-    setCurrentMatch(sm);
   }
 
   const isLive = viewingIdx >= completedMatches.length;
@@ -153,7 +140,7 @@ export default function PushMatchView({
 
   const handleConfirmEdit = () => {
     if (editStreak === null || editChallenger === null || editStreak === editChallenger) return;
-    setCurrentMatch({ home: editStreak, away: editChallenger });
+    onSetPushMatch?.(editStreak, editChallenger);
     setEditingMatch(false);
   };
 

@@ -595,6 +595,18 @@ function gameReducer(state, action) {
         freeCourtMatches: {},
       };
     }
+    case 'SET_PUSH_MATCH': {
+      // 밀어내기 「대진변경」 — 라이브 경기 대진을 pushState.suggestedMatch 에 저장해 RTDB로 공유.
+      // 로컬 state 에만 두면 화면을 다시 열거나 다른 기기에서는 추천 대진으로 돌아간다
+      // (2026-11-26 15경기). 다음 추천 계산(calcNextPushMatch)은 suggestedMatch 를 읽지 않으므로
+      // 덮어써도 안전하고, 과거 점수 수정·확정취소로 pushState 를 재계산하면 추천으로 돌아간다.
+      if (!state.pushState) return state;
+      const { home, away } = action;
+      const n = state.teamNames?.length ?? 0;
+      const valid = (i) => Number.isInteger(i) && i >= 0 && i < n;
+      if (!valid(home) || !valid(away) || home === away) return state;
+      return { ...state, pushState: { ...state.pushState, suggestedMatch: { home, away } } };
+    }
     case 'CONFIRM_PUSH_ROUND': {
       const { matchResult, newPushState } = action;
       // push는 1코트라 scope에 자기 자신만

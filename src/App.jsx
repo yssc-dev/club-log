@@ -524,6 +524,8 @@ export default function App({ authUser, teamContext, isNewGame, gameMode, gamePa
   const confirmFreeRound = (results) => dispatch({ type: 'CONFIRM_FREE_ROUND', results: results.map(r => ({ ...r, isExtra: isExtraRound })) });
   // 자유대진 수동 편성 — reducer state(freeCourtMatches)에 저장해 RTDB로 실시간 공유.
   const setFreeCourtMatch = (courtIdx, home, away) => dispatch({ type: 'SET_FREE_COURT_MATCH', courtIdx, home, away });
+  // 밀어내기 「대진변경」 — pushState.suggestedMatch 에 저장해 RTDB로 공유(재접속·다른 기기에서도 유지).
+  const setPushMatch = (home, away) => dispatch({ type: 'SET_PUSH_MATCH', home, away });
   const confirmPushRound = (matchResult, newPushState) => {
     dispatch({ type: 'CONFIRM_PUSH_ROUND', matchResult, newPushState });
   };
@@ -1730,7 +1732,7 @@ export default function App({ authUser, teamContext, isNewGame, gameMode, gamePa
               allEvents={allEvents} onRecordEvent={recordMatchEvent}
               onUndoEvent={undoMatchEvent} onDeleteEvent={deleteEvent} onEditEvent={editEvent}
               onConfirmPushRound={confirmPushRound} onUnconfirmLastRound={unconfirmLastPushRound} completedMatches={completedMatches}
-              attendees={attendees} onGkChange={handleGkChange} pushState={pushState}
+              attendees={attendees} onGkChange={handleGkChange} pushState={pushState} onSetPushMatch={setPushMatch}
               liveMercs={liveMercs || {}} onAddLiveMerc={handleAddLiveMerc} onRemoveLiveMerc={handleRemoveLiveMerc}
               absentees={absentees || {}} onToggleAbsent={handleToggleAbsent}
               onEditPastGk={handleEditPastGk} onEditPastMercAdd={handleEditPastMercAdd} onEditPastMercRemove={handleEditPastMercRemove} onEditPastAbsent={handleEditPastAbsent}
