@@ -16,6 +16,7 @@ import PlayerAnalytics from './PlayerAnalytics';
 import DualTeamTab from './analytics/DualTeamTab';
 import DefenseTopCards from './analytics/DefenseTopCards';
 import RecentFormTop3 from './analytics/RecentFormTop3';
+import MonthlyAttendanceCard from './analytics/MonthlyAttendanceCard';
 import TournamentListTab from '../tournament/TournamentListTab';
 import CupListTab from '../cup/CupListTab';
 import CupPickerModal from '../cup/CupPickerModal';
@@ -554,6 +555,9 @@ export default function TeamDashboard({ authUser, teamName, teamEntries, onStart
               </div>
             );
           })()}
+
+          {/* 월별 평균 참석 — 출처가 등록된 종목만 그린다(현재 풋살). 자체 지연 로드. */}
+          <MonthlyAttendanceCard activeSport={activeSport} C={C} ds={ds} />
 
         </>
       )}

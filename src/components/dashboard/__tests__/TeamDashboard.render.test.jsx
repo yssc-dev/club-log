@@ -99,6 +99,9 @@ describe('TeamDashboard 실렌더(act) — SheetCache 읽기 경로', () => {
     expect(getSpy).toHaveBeenCalledWith('playerGameLog', { sport: '풋살' });
     // 풋살 전용 팀에서는 축구 전용 조회(playerLog/pointLog)가 아예 돌지 않는다.
     expect(getSpy.mock.calls.map(c => c[0])).not.toContain('pointLog');
+    // 월별 평균 참석 카드: 정규+컵 전체 로그_선수경기를 같은 종목으로.
+    expect(getSpy).toHaveBeenCalledWith('allPlayerGameLog', { sport: '풋살' });
+    expect(container.textContent).toContain('월별 평균 참석');
   });
 
   // 하드코딩("풋살")이 아니라 실제로 teamEntries 의 종목을 따르는지 증명.
@@ -108,5 +111,8 @@ describe('TeamDashboard 실렌더(act) — SheetCache 읽기 경로', () => {
     expect(getSpy).toHaveBeenCalledWith('playerLog', { sport: '축구' });
     expect(getSpy).toHaveBeenCalledWith('pointLog', { sport: '축구' });
     expect(getSpy).toHaveBeenCalledWith('playerGameLog', { sport: '축구' });
+    // 월별 평균 참석은 축구 보류(2026-12) — 카드도 조회도 없다.
+    expect(getSpy.mock.calls.map(c => c[0])).not.toContain('allPlayerGameLog');
+    expect(container.textContent).not.toContain('월별 평균 참석');
   });
 });
