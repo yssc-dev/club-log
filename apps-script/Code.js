@@ -2,6 +2,12 @@
 // 풋살 웹앱 Apps Script v2.0
 //
 // CHANGELOG
+// 2026-12-09: moveSessionDate 추가(일회성 정정, 편집기에서 실행) — 경기 날짜가 세션 생성 시각(gameId)이라
+//             전날 미리 만든 마스터스컵 2026 첫 경기일(g_1790750028758)이 실제 10-01(목) 대신 2026-09-30 으로
+//             로그_매치·로그_이벤트·로그_선수경기에 들어갔다. 그 세션 행의 date 칸만 10-01 로 옮긴다.
+//             칸 종류(날짜값/글자) 유지, 옮길 날짜에 기존 행이 있거나 같은 날 다른 세션이 있으면 중단,
+//             적용 전 세 탭 _백업_ 생성. fixMastersCupDay1Date_dryRun() 미리보기 → fixMastersCupDay1Date_apply().
+//             웹앱 배포(새 버전)는 필요 없다. 적용 후 앱 설정 「구글시트에서 다시 불러오기」로 캐시 갱신.
 // 2026-11-13: renumberFutsalMatchIdx 추가(일회성 정정, 편집기에서 실행) — RTDB 가 경기 목록을 matchId 사전순으로
 //             돌려줘 10경기 넘는 날 로그_매치 match_idx 가 P10…P16,P1…P9 순서로 들어간 21개 세션을 match_id 순서로
 //             다시 매긴다. match_idx 열만 수정·행 이동 없음·레거시 제외, 적용 전 로그_매치_백업 탭 생성.
@@ -1644,6 +1650,122 @@ function renumberFutsalMatchIdx(opts) {
 }
 function renumberFutsalMatchIdx_dryRun() { return renumberFutsalMatchIdx({ dryRun: true }); }
 function renumberFutsalMatchIdx_apply() { return renumberFutsalMatchIdx({ dryRun: false }); }
+
+// ─── moveSessionDate (2026-12-09 일회성 정정) ───
+// 경기 날짜 = 세션을 만든 시각(gameId "g_<ts>")이라, 경기 전날 미리 만든 세션은 전날 날짜로 저장된다.
+// 마스터스컵 2026 첫 경기일(g_1790750028758)이 09-30 15:33 에 만들어져 실제 경기일 10-01(목) 대신
+// 2026-09-30 으로 로그_* 3종에 들어갔다(유저 확인 2026-12-09). 한 세션의 date 칸만 toDate 로 옮긴다.
+//
+// 매칭: 로그_매치·로그_이벤트 = team+sport+game_id+date. 로그_선수경기는 game_id 열이 없어
+//       team+sport+tournament_id+date 로 고른다 — 그래서 같은 날 다른 세션이 있으면 PG 행을 가를 수 없어 중단한다.
+// 안전장치: toDate 에 이미 같은 팀·종목 행이 있으면 중단(다른 세션과 섞이고 선수경기 날짜당 1행 dedupe 가 깨진다).
+//          date 칸만 쓰고 행은 지우거나 옮기지 않는다. 원래 칸이 날짜값이면 날짜값으로, 글자면 글자로 쓴다
+//          (표 열 유형·서식이 텍스트인 칸에 Date 를 넣거나 그 반대로 바꾸지 않는다).
+//          적용 시 세 탭의 _백업_ 탭을 먼저 만든다.
+// 포인트 로그·선수별집계기록 로그에는 컵 행이 없어 대상이 아니다.
+// 적용 후: 앱 설정의 「구글시트에서 다시 불러오기」로 캐시를 갱신해야 화면에 반영된다(안 누르면 최대 12시간 뒤).
+//
+// 편집기에서 실행: fixMastersCupDay1Date_dryRun() 으로 미리보기 → fixMastersCupDay1Date_apply() 로 적용.
+function moveSessionDate(opts) {
+  opts = opts || {};
+  var dryRun = opts.dryRun !== false;
+  var team = opts.team, sport = opts.sport, gameId = opts.gameId;
+  var tid = String(opts.tournamentId || "");
+  var fromDate = opts.fromDate, toDate = opts.toDate;
+  if (!team || !sport || !gameId || !fromDate || !toDate) return { success: false, error: "인자 누락" };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) return { success: false, error: "날짜 형식은 yyyy-MM-dd" };
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var tz = ss.getSpreadsheetTimeZone();
+
+  function load(name) {
+    var sh = ss.getSheetByName(name);
+    if (!sh) throw new Error("시트 없음: " + name);
+    var lastRow = sh.getLastRow();
+    var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    var data = lastRow < 2 ? [] : sh.getRange(2, 1, lastRow - 1, headers.length).getValues();
+    function col(h) { var i = headers.indexOf(h); if (i < 0) throw new Error(name + " 헤더 누락: " + h); return i; }
+    return { name: name, sheet: sh, data: data, col: col };
+  }
+  var M = load(RAW_MATCHES_SHEET), E = load(RAW_EVENTS_SHEET), P = load(RAW_PLAYER_GAMES_SHEET);
+
+  function same(t, row) { return String(row[t.col("team")]) === team && String(row[t.col("sport")]) === sport; }
+  function dateOf(t, row) { return _toDateStr(row[t.col("date")]); }
+
+  // 1) toDate 에 이미 행이 있으면 중단
+  var occupied = [];
+  [M, E, P].forEach(function (t) {
+    var n = t.data.filter(function (row) { return same(t, row) && dateOf(t, row) === toDate; }).length;
+    if (n) occupied.push(t.name + " " + n + "행");
+  });
+  if (occupied.length) return { success: false, error: toDate + " 에 이미 행이 있음: " + occupied.join(", ") };
+
+  // 2) fromDate 에 다른 세션이 있으면 PG 를 가를 수 없어 중단
+  var otherGames = {};
+  M.data.forEach(function (row) {
+    if (same(M, row) && dateOf(M, row) === fromDate && String(row[M.col("game_id")]) !== gameId) otherGames[String(row[M.col("game_id")])] = true;
+  });
+  if (Object.keys(otherGames).length) return { success: false, error: fromDate + " 에 다른 세션 있음: " + Object.keys(otherGames).join(", ") };
+
+  // 3) 대상 행 고르기
+  function pick(t, extra) {
+    var rows = [];
+    t.data.forEach(function (row, i) {
+      if (same(t, row) && dateOf(t, row) === fromDate && extra(row)) rows.push(i);
+    });
+    return rows;
+  }
+  var targets = [
+    { t: M, rows: pick(M, function (row) { return String(row[M.col("game_id")]) === gameId; }) },
+    { t: E, rows: pick(E, function (row) { return String(row[E.col("game_id")]) === gameId; }) },
+    { t: P, rows: pick(P, function (row) { return String(row[P.col("tournament_id")] || "") === tid; }) },
+  ];
+  if (targets[0].rows.length === 0) return { success: false, error: "로그_매치에 대상 세션 없음: " + gameId + " @ " + fromDate };
+
+  var summary = {};
+  targets.forEach(function (x) {
+    var dc = x.t.col("date");
+    var asDate = x.rows.filter(function (i) { return x.t.data[i][dc] instanceof Date; }).length;
+    summary[x.t.name] = { rows: x.rows.length, dateCells: asDate, textCells: x.rows.length - asDate };
+    Logger.log(x.t.name + ": " + x.rows.length + "행 (날짜값 " + asDate + " · 글자 " + (x.rows.length - asDate) + ")" +
+      (x.rows.length ? " 시트 행 " + (x.rows[0] + 2) + "~" + (x.rows[x.rows.length - 1] + 2) : ""));
+  });
+  Logger.log(fromDate + " → " + toDate + (dryRun ? " (미리보기 — 시트 미수정)" : ""));
+  if (dryRun) return { success: true, dryRun: true, fromDate: fromDate, toDate: toDate, summary: summary };
+
+  var backups = [];
+  for (var b = 0; b < targets.length; b++) {
+    if (!targets[b].rows.length) continue;
+    var bk = _backupSheet(targets[b].t.name);
+    if (!bk.success) return { success: false, error: "백업 실패: " + bk.error, backups: backups };
+    backups.push(bk.name);
+  }
+  var asDateValue = _toDateCell(toDate, tz);
+  targets.forEach(function (x) {
+    var dc = x.t.col("date");
+    x.rows.forEach(function (i) {
+      var orig = x.t.data[i][dc];
+      x.t.sheet.getRange(i + 2, dc + 1).setValue(orig instanceof Date ? asDateValue : toDate);
+    });
+  });
+  SpreadsheetApp.flush();
+
+  // 4) 다시 읽어 검증
+  var verify = {};
+  targets.forEach(function (x) {
+    var dc = x.t.col("date");
+    var bad = x.rows.filter(function (i) { return _toDateStr(x.t.sheet.getRange(i + 2, dc + 1).getValue()) !== toDate; }).length;
+    verify[x.t.name] = bad === 0 ? "OK" : (bad + "행 불일치");
+  });
+  Logger.log("적용 완료 · 백업 탭: " + backups.join(", ") + " · 검증: " + JSON.stringify(verify));
+  return { success: true, dryRun: false, summary: summary, backups: backups, verify: verify };
+}
+function _mastersCupDay1Opts(dryRun) {
+  return { team: "마스터FC", sport: "풋살", gameId: "g_1790750028758", tournamentId: "마스터스컵 2026",
+           fromDate: "2026-09-30", toDate: "2026-10-01", dryRun: dryRun };
+}
+function fixMastersCupDay1Date_dryRun() { return moveSessionDate(_mastersCupDay1Opts(true)); }
+function fixMastersCupDay1Date_apply() { return moveSessionDate(_mastersCupDay1Opts(false)); }
 
 // 편집기에서 직접 실행할 수 있는 래퍼 (Logger.log로 결과 확인)
 function backfillFutsalGk_dryRun() {
