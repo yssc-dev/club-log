@@ -6,7 +6,7 @@ name: Tennis Auto Upload
 #  1차  — 맥북 launchd(com.mongpiece.tennis-auto-upload, 매일 10:00 KST)가 gh CLI로 workflow_dispatch 호출.
 #         기존 gh 인증을 재사용해 새 토큰이 필요 없다. 대신 맥북이 자고 있으면 깨어난 뒤에 실행되고
 #         (실측 2026-08-31: 10:00 예정 → 11:11 실행), 맥북을 켜지 않은 날은 실행되지 않는다.
-#  백업  — 아래 schedule. GitHub cron은 실측 5~11시간 지연되고 누락되는 날도 있지만, 맥북과 무관하게
+#  백업  — 아래 schedule. GitHub cron은 실측 5~21시간 지연되고(12월 기준 13시간+, 다음날 새벽 실행도 있음) 누락되는 날도 있지만, 맥북과 무관하게
 #         서버에서 돌기 때문에 "맥북이 꺼진 날"의 유일한 경로다. 이미 아카이브된 경기는 재처리되지
 #         않으므로(resolveWithArchiveState) 늦게 돌거나 1차와 겹쳐 돌아도 안전하다.
 #
@@ -34,16 +34,37 @@ jobs:
   run:
     runs-on: ubuntu-latest
     steps:
+      # 기록 수정 시간 보장: 실제 업로드는 KST 10시 이후에만 한다 (2026-12-16).
+      #  - GitHub cron 은 13~21시간까지 밀려 다음날 새벽에 돌기도 하고(12-16 04:55 실측),
+      #    launchd 도 맥북이 자던 날은 깨어난 시각(새벽일 수 있음)에 밀린 실행을 디스패치한다.
+      #    → 트리거와 무관하게 "실제 실행 + KST 10시 이전"이면 건너뛴다.
+      #  - 미리보기(dry_run=true)는 아무것도 쓰지 않으므로 시각과 무관하게 허용.
+      #  - 10시 전에 급히 올려야 하면 앱의 기록확정 버튼(수동 경로)을 쓴다.
+      - name: KST 10시 이전 실제 업로드 차단
+        id: guard
+        env:
+          DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || inputs.dry_run }}
+        run: |
+          H=$(TZ=Asia/Seoul date +%H)
+          if [ "$DRY_RUN" != "true" ] && [ "$((10#$H))" -lt 10 ]; then
+            echo "::notice::KST ${H}시 — 10시 이전이라 업로드를 건너뜀(기록 수정 시간 보장)"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.guard.outputs.skip != 'true'
 
       - uses: actions/setup-node@v4
+        if: steps.guard.outputs.skip != 'true'
         with:
           node-version: 20
           cache: npm
 
       - run: npm ci
+        if: steps.guard.outputs.skip != 'true'
 
       - name: 자동 업로드·아카이브 실행
+        if: steps.guard.outputs.skip != 'true'
         env:
           FIREBASE_DATABASE_URL: ${{ secrets.VITE_FIREBASE_DATABASE_URL }}
           APPS_SCRIPT_URL: ${{ secrets.VITE_APPS_SCRIPT_URL }}
