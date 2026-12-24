@@ -123,6 +123,29 @@ function rebuildBatchSnapshots(completedMatches, batchKey, teams) {
   });
 }
 
+// 매치 대진(homeIdx/awayIdx)에 없는 팀으로 등록된 용병을 라이브 상태에서 제거한다.
+// 용병은 matchId 로만 묶여 있어, 용병을 넣은 뒤 대진을 바꾸면 옛 팀 소속 기록이 그대로 남는다.
+// 그러면 차출된 것으로 보고 원소속 명단에서 빠지는데 옛 팀은 화면에 없어 아무 데도 안 나온다
+// (2026-12-23 마스터FC 11·14경기). 그 용병의 GK 지정·휴식도 함께 지운다.
+// 변경이 없으면 원본 state 를 그대로 반환.
+function dropStaleMercs(state, matchId, homeIdx, awayIdx) {
+  const list = state.liveMercs?.[matchId];
+  if (!Array.isArray(list)) return state;
+  const isStale = m => m.teamIdx !== homeIdx && m.teamIdx !== awayIdx;
+  const stale = list.filter(isStale);
+  if (stale.length === 0) return state;
+  const kept = list.filter(m => !isStale(m));
+  const liveMercs = { ...state.liveMercs };
+  if (kept.length === 0) delete liveMercs[matchId]; else liveMercs[matchId] = kept;
+  const gks = { ...state.gks };
+  let absentees = state.absentees;
+  for (const { player, teamIdx } of stale) {
+    if (gks[teamIdx] === player) delete gks[teamIdx];
+    absentees = pruneAbsentPlayer(absentees, player, { onlyMatchId: matchId });
+  }
+  return { ...state, liveMercs, gks, absentees };
+}
+
 // 라이브 매치 결과에 명단 스냅샷을 합쳐 저장 가능한 형태로 변환.
 // scopeMatchIds: 같은 배치 내 모든 matchId. 다른 매치로 차출된 player는 base에서 제외.
 function snapshotMatchResult(result, teams, liveMercs, scopeMatchIds, absentees) {
@@ -533,12 +556,16 @@ function gameReducer(state, action) {
     }
     case 'SET_FREE_COURT_MATCH': {
       // 자유대진 수동 편성 — courtIdx별 {home, away}. reducer state라 RTDB로 실시간 공유됨.
+      // matchId 규칙은 FreeMatchView.getLiveMatchId 와 같아야 한다.
+      const { courtIdx, home, away } = action;
+      const liveMatchId = `F${state.completedMatches.length + courtIdx + 1}_C${courtIdx}`;
       return {
-        ...state,
-        freeCourtMatches: { ...state.freeCourtMatches, [action.courtIdx]: { home: action.home, away: action.away } },
+        ...dropStaleMercs(state, liveMatchId, home, away),
+        freeCourtMatches: { ...state.freeCourtMatches, [courtIdx]: { home, away } },
       };
     }
     case 'FINISH_MATCH': {
+      state = dropStaleMercs(state, action.match?.matchId, action.match?.homeIdx, action.match?.awayIdx);
       // 단건 finalize (free 모드 단일 코트 등). 다른 라이브 매치는 scope 외.
       const snapped = snapshotMatchResult(action.match, state.teams, state.liveMercs, [action.match?.matchId], state.absentees);
       const nextLiveMercs = { ...state.liveMercs };
@@ -567,6 +594,7 @@ function gameReducer(state, action) {
     case 'CONFIRM_FREE_ROUND': {
       // free 2코트 atomic finalize. 라운드 내 다른 매치 mercs를 base에서 제외해 저장.
       const { results } = action;
+      state = results.reduce((acc, r) => dropStaleMercs(acc, r.matchId, r.homeIdx, r.awayIdx), state);
       const scope = results.map(r => r.matchId).filter(Boolean);
       const snappedResults = results.map(r =>
         snapshotMatchResult({ ...r, isExtra: state.isExtraRound }, state.teams, state.liveMercs, scope, state.absentees)
@@ -605,10 +633,13 @@ function gameReducer(state, action) {
       const n = state.teamNames?.length ?? 0;
       const valid = (i) => Number.isInteger(i) && i >= 0 && i < n;
       if (!valid(home) || !valid(away) || home === away) return state;
-      return { ...state, pushState: { ...state.pushState, suggestedMatch: { home, away } } };
+      // matchId 규칙은 PushMatchView.liveMatchId 와 같아야 한다.
+      const next = dropStaleMercs(state, `P${state.completedMatches.length + 1}_C0`, home, away);
+      return { ...next, pushState: { ...state.pushState, suggestedMatch: { home, away } } };
     }
     case 'CONFIRM_PUSH_ROUND': {
       const { matchResult, newPushState } = action;
+      state = dropStaleMercs(state, matchResult?.matchId, matchResult?.homeIdx, matchResult?.awayIdx);
       // push는 1코트라 scope에 자기 자신만
       const snapped = snapshotMatchResult(matchResult, state.teams, state.liveMercs, [matchResult?.matchId], state.absentees);
       const nextLiveMercs = { ...state.liveMercs };
